@@ -2,12 +2,14 @@ package twivo
 
 import (
 	"context"
+	"errors"
 	"time"
-	goredis "github.com/redis/go-redis/v9"
+
 	"github.com/husseinayyed/twivo-core/pkg/bootstrap"
 	"github.com/husseinayyed/twivo-core/pkg/breaker"
-	"github.com/husseinayyed/twivo-core/pkg/shard"
-	"errors"
+	"github.com/husseinayyed/twivo-core/pkg/cache"
+	"github.com/husseinayyed/twivo-core/pkg/helper"
+	goredis "github.com/redis/go-redis/v9"
 )
 
 const cacheOperationTimeout = 3 * time.Second
@@ -42,7 +44,7 @@ func runWithContext(ctx context.Context, timeout time.Duration, operation func(c
 }
 
 /*
-	 SetCache sets a key-value pair in the cache with a specified time-to-live (TTL). It first writes the value to the local shard and then attempts to set it in Redis. If the Redis operation fails, it returns an error.
+	 SetCache sets a key-value pair in the cache with a specified time-to-live (TTL). It first Sets the value to the local cache and then attempts to set it in Redis. If the Redis operation fails, it returns an error.
 		- Parameters:
 			- ctx: The context to use for the operation. If nil, a background context is used.
 			- key: The key to set in the cache.
@@ -51,9 +53,9 @@ func runWithContext(ctx context.Context, timeout time.Duration, operation func(c
 		- Returns:
 			- An error if the operation fails; otherwise, nil.
 */
-func SetCache(ctx context.Context, key string, value any, ttl int) error {
+func SetCache(ctx context.Context, key string, value any, ttl time.Duration) error {
 	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
-		shard.Write(key, value, false)
+		cache.Default.Set(key, value, ttl)
 		return breaker.Group.Execute("Redis", func() (any, error) {
 			return nil, bootstrap.Redis_Client.Set(ctx, key, value, time.Duration(ttl)*time.Second).Err()
 		})
@@ -62,7 +64,7 @@ func SetCache(ctx context.Context, key string, value any, ttl int) error {
 }
 
 /*
-	 GetCache retrieves a value from the cache for a given key. It first checks the local shard for the value; if not found, it attempts to retrieve it from Redis. If the Redis operation fails, it returns an error.
+	 GetCache retrieves a value from the cache for a given key. It first checks the local cache for the value; if not found, it attempts to retrieve it from Redis. If the Redis operation fails, it returns an error.
 		- Parameters:
 			- ctx: The context to use for the operation. If nil, a background context is used.
 			- key: The key to retrieve from the cache.
@@ -70,28 +72,41 @@ func SetCache(ctx context.Context, key string, value any, ttl int) error {
 			- value: The value associated with the key, if found.
 			- found: A boolean indicating whether the key was found in the cache.
 			- error: An error if the operation fails; otherwise, nil.
-		*/
-func GetCache(ctx context.Context, key string) (any, error) {
+*/
+func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 	return runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
-		if value, found := shard.Read(key); found {
+		if value, found := cache.Default.Get(key); found {
 			return value, nil
 		}
 
 		value, err := breaker.Group.Execute("Redis", func() (any, error) {
-			 val, err := bootstrap.Redis_Client.Get(ctx, key).Result()
-			 if errors.Is(err, goredis.Nil) {
+			val, err := bootstrap.Redis_Client.Get(ctx, key).Result()
+			if errors.Is(err, goredis.Nil) {
 				return nil, nil
-			 }
-			 if err != nil {
+			}
+			if err != nil {
 				return nil, err
-			 }
-			 return val, nil
+			}
+			return val, nil
 		})
 		if err != nil {
 			return nil, err
 		}
 
-		shard.Write(key, value, false)
+		cache.Default.Set(key, value, ttl)
 		return value, nil
 	})
+}
+
+func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any) error {
+	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
+		cache.Default.Set(key, value, ttl)
+		return breaker.Group.Execute("Redis", func() (any, error) {
+			return nil, bootstrap.Redis_Client.HSetEXWithArgs(ctx, key, &goredis.HSetEXOptions{
+				ExpirationType: goredis.HSetEXExpirationEX,
+				ExpirationVal:  int64(ttl),
+			}, helper.StructToArgs(value)...).Err()
+		})
+	})
+	return err
 }
