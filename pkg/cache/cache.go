@@ -13,8 +13,8 @@ type CacheManager struct {
 }
 
 var (
-	// Cache is the global instance managing all keys and caches.
-	Cache = NewCache()
+	// Manager is the global instance managing all keys and caches.
+	Manager = NewCache()
 )
 
 func NewCache() *CacheManager {
@@ -61,7 +61,7 @@ func (c *CacheManager) Set(key string, value any,ttl time.Duration) {
 	c.items.Set(key,value)
 	c.items.SetExpiresAfter(key,ttl)
 }
-func (c *CacheManager) Get(key string, value any,ttl time.Duration) (any, bool) {
+func (c *CacheManager) Get(key string) (any, bool) {
 	if c.Exists(key) {
 		return nil,false
 	}
