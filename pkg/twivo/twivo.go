@@ -8,6 +8,7 @@ import (
 	"github.com/husseinayyed/twivo-core/pkg/bootstrap"
 	"github.com/husseinayyed/twivo-core/pkg/breaker"
 	"github.com/husseinayyed/twivo-core/pkg/cache"
+	"github.com/husseinayyed/twivo-core/pkg/db/redis"
 	"github.com/husseinayyed/twivo-core/pkg/helper"
 	goredis "github.com/redis/go-redis/v9"
 )
@@ -93,7 +94,9 @@ func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-
+		if value == nil {
+			return nil, nil
+		}
 		cache.Default.Set(key, value, ttl)
 		return value, nil
 	})
