@@ -1,7 +1,8 @@
-package shard
+package cache
 
 import (
-	"github.com/linvon/cuckoo-filter"
+	"crypto/sha256"
+	"time"
 	otter "github.com/maypok86/otter/v2"
 	"github.com/maypok86/otter/v2/stats"
 )
@@ -12,11 +13,11 @@ type CacheManager struct {
 }
 
 var (
-	// GlobalShard is the global instance managing all keys and caches.
-	Cache = newCache()
+	// Cache is the global instance managing all keys and caches.
+	Cache = NewCache()
 )
 
-func newCache() *CacheManager {
+func NewCache() *CacheManager {
 	counter1 := stats.NewCounter()
 	counter2 := stats.NewCounter()
 
@@ -34,4 +35,36 @@ func newCache() *CacheManager {
 		missing: 	miss,
 	}
 	return manager
+}
+func fingerprint(key string) [16]byte {
+	hash := sha256.Sum256([]byte(key))
+	var fp [16]byte
+	copy(fp[:],hash[:16])
+	return fp
+}
+func (c *CacheManager) Exists(key string) bool {
+	_, ok := c.missing.GetIfPresent(fingerprint(key))
+	return ok
+}
+func (c *CacheManager) DeleteMissing(key string) bool {
+	_, ok := c.missing.Invalidate(fingerprint(key))
+	return ok
+}
+func (c *CacheManager) AddMissing(key string) bool {
+	_, ok := c.missing.Set(fingerprint(key),struct{}{})
+	return ok
+}
+func (c *CacheManager) Set(key string, value any,ttl time.Duration) {
+	if c.Exists(key) {
+		c.DeleteMissing(key)
+	}	
+	c.items.Set(key,value)
+	c.items.SetExpiresAfter(key,ttl)
+}
+func (c *CacheManager) Get(key string, value any,ttl time.Duration) (any, bool) {
+	if c.Exists(key) {
+		return nil,false
+	}
+	value, ok := c.items.GetIfPresent(key)
+	return value, ok
 }
