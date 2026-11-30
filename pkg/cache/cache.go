@@ -59,8 +59,13 @@ func (m *Manager) DeleteMissing(key string) bool {
 }
 
 // MarkMissing records that a key was not found.
-func (m *Manager) MarkMissing(key string) bool {
-	_, ok := m.missing.Set(fingerprint(key), struct{}{})
+func (m *Manager) MarkMissing(key string,ttl time.Duration) bool {
+	if ttl <= 0 {
+		return false
+	}
+	fp := fingerprint(key)
+	_, ok := m.missing.Set(fp, struct{}{})
+	m.missing.SetExpiresAfter(fp,ttl)
 	return ok
 }
 
