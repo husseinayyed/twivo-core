@@ -8,7 +8,6 @@ import (
 	"github.com/husseinayyed/twivo-core/pkg/bootstrap"
 	"github.com/husseinayyed/twivo-core/pkg/breaker"
 	"github.com/husseinayyed/twivo-core/pkg/cache"
-	"github.com/husseinayyed/twivo-core/pkg/db/redis"
 	"github.com/husseinayyed/twivo-core/pkg/helper"
 	goredis "github.com/redis/go-redis/v9"
 )
