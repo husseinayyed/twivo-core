@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-
+	"time"
 	"github.com/husseinayyed/twivo-core/pkg/bootstrap"
 	"github.com/husseinayyed/twivo-core/pkg/twivo"
 )
@@ -14,7 +14,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	val, err := twivo.GetCache(ctx, "test")
+	val, err := twivo.GetCache(ctx, "test",4*time.Second)
 	if err != nil {
 		panic(err)
 	}
