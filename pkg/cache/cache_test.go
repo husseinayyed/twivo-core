@@ -11,7 +11,7 @@ func TestMissing(t *testing.T) {
 	if cache.IsMissing("no") {
 		t.Error("new cache should not contain a missing-key marker")
 	}
-	if !cache.MarkMissing("no") {
+	if !cache.MarkMissing("no",time.Hour) {
 		t.Error("MarkMissing should record a new missing key")
 	}
 	if !cache.IsMissing("no") {
@@ -49,7 +49,7 @@ func TestSetGet(t *testing.T) {
 func TestSetDeleteMissingMarker(t *testing.T) {
 	cache := NewManager()
 
-	cache.MarkMissing("name")
+	cache.MarkMissing("name",time.Hour)
 	if value, ok := cache.Get("name"); ok || value != nil {
 		t.Fatalf("Get(name) while marked missing = (%#v, %v), want (nil, false)", value, ok)
 	}
@@ -97,7 +97,7 @@ func TestManagersAreIsolated(t *testing.T) {
 	second := NewManager()
 
 	first.Set("name", "first", time.Hour)
-	first.MarkMissing("missing")
+	first.MarkMissing("missing",time.Hour)
 
 	if value, ok := second.Get("name"); ok || value != nil {
 		t.Errorf("second manager inherited value: (%#v, %v)", value, ok)
