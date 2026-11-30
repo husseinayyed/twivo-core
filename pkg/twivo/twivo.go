@@ -57,7 +57,7 @@ func SetCache(ctx context.Context, key string, value any, ttl time.Duration) err
 	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
 		cache.Default.Set(key, value, ttl)
 		return breaker.Group.Execute("Redis", func() (any, error) {
-			return nil, bootstrap.Redis_Client.Set(ctx, key, value, time.Duration(ttl)*time.Second).Err()
+			return nil, bootstrap.Redis_Client.Set(ctx, key, value, ttl).Err()
 		})
 	})
 	return err
@@ -82,6 +82,7 @@ func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 		value, err := breaker.Group.Execute("Redis", func() (any, error) {
 			val, err := bootstrap.Redis_Client.Get(ctx, key).Result()
 			if errors.Is(err, goredis.Nil) {
+				cache.Default.MarkMissing(key,30*time.Minute)
 				return nil, nil
 			}
 			if err != nil {
@@ -104,7 +105,7 @@ func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any)
 		return breaker.Group.Execute("Redis", func() (any, error) {
 			return nil, bootstrap.Redis_Client.HSetEXWithArgs(ctx, key, &goredis.HSetEXOptions{
 				ExpirationType: goredis.HSetEXExpirationEX,
-				ExpirationVal:  int64(ttl),
+				ExpirationVal:  int64(ttl/ time.Second),
 			}, helper.StructToArgs(value)...).Err()
 		})
 	})
