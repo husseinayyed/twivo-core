@@ -132,13 +132,14 @@ func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any)
 		- Parameters:
 			- ctx: The context to use for the operation. If nil, a background context is used.
 			- key: The key to retrieve from the cache.
+			- ttl: The time-to-live for the cache entry, in seconds.
 
 		- Returns:
 			- value: The value associated with the key, if found.
 			- found: A boolean indicating whether the value was found.
 			- error: An error if the operation fails; otherwise, nil.
 */
-func GetHashCache[T any](ctx context.Context, key string) (T, bool, error) {
+func GetHashCache[T any](ctx context.Context, key string,ttl time.Duration) (T, bool, error) {
 	var zero T
 
 	value, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
@@ -165,8 +166,8 @@ func GetHashCache[T any](ctx context.Context, key string) (T, bool, error) {
 				return nil, err
 			}
 
-			// Optional: backfill L1 cache on Redis hit
-			// cache.Default.Set(key, result, defaultTTL)
+			// backfill L1 cache on Redis hit
+			cache.Default.Set(key, result, ttl)
 
 			return result, nil
 		})
