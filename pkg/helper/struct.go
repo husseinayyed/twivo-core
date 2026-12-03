@@ -4,7 +4,6 @@ package helper
 import (
 	"fmt"
 	"reflect"
-	"strings"
 )
 
 /*
@@ -32,11 +31,12 @@ func StructToArgs(s any) []string {
 
 	for i := 0; i < t.NumField(); i++ {
 		field := t.Field(i)
+		redisTag := field.Tag.Get("redis")
 		if !field.IsExported() {
 			continue
 		}
 		// Keep each field name adjacent to its corresponding value.
-		args = append(args, strings.ToLower(field.Name), fmt.Sprint(v.Field(i).Interface()))
+		args = append(args, redisTag, fmt.Sprint(v.Field(i).Interface()))
 	}
 	return args
 }
