@@ -1,26 +1,37 @@
 package testutil
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/husseinayyed/twivo-core/pkg/bootstrap"
+	"github.com/husseinayyed/twivo-core/pkg/cache"
 	"github.com/redis/go-redis/v9"
 )
 
-func SetupRedis(t testing.TB) (*miniredis.Miniredis) {
+var (
+	setupRedisOnce sync.Once
+	testRedis      *miniredis.Miniredis
+)
+
+func SetupRedis(t testing.TB) *miniredis.Miniredis {
 	t.Helper()
 
-	mr := miniredis.RunT(t)
+	setupRedisOnce.Do(func() {
+		var err error
+		testRedis, err = miniredis.Run()
+		if err != nil {
+			t.Fatalf("start Redis test server: %v", err)
+		}
 
-	bootstrap.Redis_Client = redis.NewClient(&redis.Options{
-		Addr: mr.Addr(),
+		bootstrap.Redis_Client = redis.NewClient(&redis.Options{
+			Addr: testRedis.Addr(),
+		})
 	})
 
-	t.Cleanup(func() {
-		_ = bootstrap.Redis_Client.Close()
-		bootstrap.Redis_Client = nil
-	})
+	testRedis.FlushAll()
+	cache.Default = cache.NewManager()
 
-	return mr
+	return testRedis
 }
