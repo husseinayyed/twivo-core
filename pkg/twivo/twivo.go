@@ -100,7 +100,16 @@ func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 		return value, nil
 	})
 }
+/* SetHashCache sets a key-value pair in the cache with a specified time-to-live (TTL) using Redis hash. It first sets the value to the local cache and then attempts to set it in Redis using HSetEXWithArgs. If the Redis operation fails, it returns an error.
+		- Parameters:
+			- ctx: The context to use for the operation. If nil, a background context is used.
+			- key: The key to set in the cache.
+			- ttl: The time-to-live for the cache entry, in seconds.
+			- value: The value to associate with the key.	
 
+		- Returns:
+			- An error if the operation fails; otherwise, nil.
+*/
 func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any) error {
 	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
 		cache.Default.Set(key, value, ttl)
@@ -112,4 +121,43 @@ func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any)
 		})
 	})
 	return err
+}
+/*
+	 GetHashCache retrieves a value from the cache for a given key using Redis hash. It first checks the local cache for the value; if not found, it attempts to retrieve it from Redis using HGetAll. If the Redis operation fails, it returns an error.
+		- Parameters:
+			- ctx: The context to use for the operation. If nil, a background context is used.
+			- key: The key to retrieve from the cache.
+			- ttl: The time-to-live for the cache entry, in seconds.
+			- value: The value to associate with the key.
+
+		- Returns:
+			- value: The value associated with the key, if found.
+			- error: An error if the operation fails; otherwise, nil.
+*/
+func GetHashCache(ctx context.Context, key string, ttl time.Duration, value any) (any, error) {
+	return runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
+		if value, found := cache.Default.Get(key); found {
+			return value, nil
+		}
+		
+		value, err := breaker.Group.Execute("Redis", func() (any, error) {
+			val, err := bootstrap.Redis_Client.HGetAll(ctx, key).Result()
+			if errors.Is(err, goredis.Nil) {
+				cache.Default.MarkMissing(key,30*time.Minute)
+				return nil, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			return val, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		if value == nil {
+			return nil, nil
+		}
+		cache.Default.Set(key, value, ttl)
+		return value, nil
+	})
 }
