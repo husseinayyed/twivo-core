@@ -147,6 +147,10 @@ func GetHashCache[T any](ctx context.Context, key string,ttl time.Duration) (T, 
 		if val, found := cache.Default.Get(key); found {
 			return val, nil // Note: if MarkMissing stores nil, val will be nil
 		}
+		
+		if cache.Default.IsMissing(key) {
+			return nil, nil // Key is marked as missing in L1 cache
+		}
 
 		// 2. Check L2 (Redis) via Circuit Breaker
 		return breaker.Group.Execute("Redis", func() (any, error) {
