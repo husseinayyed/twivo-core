@@ -47,6 +47,20 @@ func TestMissingKey(t *testing.T) {
 	if (value != User{}) {
 		t.Errorf("Expected zero value for missing key, got %v", value)
 	}
+	SetCache(t.Context(), "missingKey", User{Name: "Bob", Age: 25}, 1*time.Minute)
+	
+	cache.Default.MarkMissing("missingKey", 30*time.Minute)
+	value, found, err = GetHashCache[User](t.Context(), "missingKey", 1*time.Minute)
+
+	if err != nil {
+		t.Fatalf("GetHashCache failed: %v", err)
+	}
+	
+	if found {
+		t.Errorf("Expected value not to be found after marking it missing")
+	}
+
+	
 }
 func TestTypeMismatch(t *testing.T) {
 	testutil.SetupRedis(t)
