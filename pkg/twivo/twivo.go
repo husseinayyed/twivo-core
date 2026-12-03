@@ -75,11 +75,12 @@ func SetCache(ctx context.Context, key string, value any, ttl time.Duration) err
 */
 func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 	return runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
-		if value, found := cache.Default.Get(key); found {
-			return value, nil
-		}
 		if cache.Default.IsMissing(key) {
 			return nil, nil // Key is marked as missing in L1 cache
+		}
+		
+		if value, found := cache.Default.Get(key); found {
+			return value, nil
 		}
 
 		value, err := breaker.Group.Execute("Redis", func() (any, error) {
@@ -147,13 +148,14 @@ func GetHashCache[T any](ctx context.Context, key string,ttl time.Duration) (T, 
 
 	value, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
 		// 1. Check L1 (Otter) cache
+		if cache.Default.IsMissing(key) {
+			return nil, nil // Key is marked as missing in L1 cache
+		}
+
 		if val, found := cache.Default.Get(key); found {
 			return val, nil // Note: if MarkMissing stores nil, val will be nil
 		}
 		
-		if cache.Default.IsMissing(key) {
-			return nil, nil // Key is marked as missing in L1 cache
-		}
 
 		// 2. Check L2 (Redis) via Circuit Breaker
 		return breaker.Group.Execute("Redis", func() (any, error) {
