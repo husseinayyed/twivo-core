@@ -153,7 +153,7 @@ func GetHashCache[T any](ctx context.Context, key string, ttl time.Duration) (T,
 		}
 
 		if val, found := cache.Default.Get(key); found {
-			return val, nil // Note: if MarkMissing stores nil, val will be nil
+			return val, nil // Return value from L1 cache if found
 		}
 
 		// 2. Check L2 (Redis) via Circuit Breaker
@@ -171,7 +171,7 @@ func GetHashCache[T any](ctx context.Context, key string, ttl time.Duration) (T,
 
 			var result T
 			if err := cmd.Scan(&result); err != nil {
-				return nil, err
+				return nil, err // Return error if scanning into the expected type fails
 			}
 
 			// backfill L1 cache on Redis hit
@@ -181,18 +181,20 @@ func GetHashCache[T any](ctx context.Context, key string, ttl time.Duration) (T,
 		})
 	})
 	if err != nil {
-		return zero, false, err
+		return zero, false, err // Return error if the operation fails
 	}
 
 	// Cache miss (either from L1 MarkMissing or Redis empty hash)
 	if value == nil {
-		return zero, false, nil
+		return zero, false, nil // Return zero value and false if the key is not found in either cache
 	}
 
-	typedVal, ok := value.(T)
+	typedVal, ok := value.(T) // Type assertion to the expected type T
 	if !ok {
+		// If the type assertion fails, it indicates a type mismatch between the cached value and the expected type T. This could happen if the value was stored in the cache with a different type than what is expected when retrieving it. In such cases, we return an error indicating the type mismatch.
+		// Return an error indicating the type mismatch
 		return zero, false, fmt.Errorf("cache type mismatch for key %q: got %T, want %T", key, value, zero)
 	}
 
-	return typedVal, true, nil
+	return typedVal, true, nil // Return the typed value and true if found
 }
