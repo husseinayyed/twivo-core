@@ -78,6 +78,9 @@ func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 		if value, found := cache.Default.Get(key); found {
 			return value, nil
 		}
+		if cache.Default.IsMissing(key) {
+			return nil, nil // Key is marked as missing in L1 cache
+		}
 
 		value, err := breaker.Group.Execute("Redis", func() (any, error) {
 			val, err := bootstrap.Redis_Client.Get(ctx, key).Result()
