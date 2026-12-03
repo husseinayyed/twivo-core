@@ -3,12 +3,12 @@ package twivo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/husseinayyed/twivo-core/pkg/bootstrap"
 	"github.com/husseinayyed/twivo-core/pkg/breaker"
 	"github.com/husseinayyed/twivo-core/pkg/cache"
-	"github.com/husseinayyed/twivo-core/pkg/helper"
 	goredis "github.com/redis/go-redis/v9"
 )
 
@@ -82,7 +82,7 @@ func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 		value, err := breaker.Group.Execute("Redis", func() (any, error) {
 			val, err := bootstrap.Redis_Client.Get(ctx, key).Result()
 			if errors.Is(err, goredis.Nil) {
-				cache.Default.MarkMissing(key,30*time.Minute)
+				cache.Default.MarkMissing(key, 30*time.Minute)
 				return nil, nil
 			}
 			if err != nil {
@@ -100,64 +100,90 @@ func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 		return value, nil
 	})
 }
-/* SetHashCache sets a key-value pair in the cache with a specified time-to-live (TTL) using Redis hash. It first sets the value to the local cache and then attempts to set it in Redis using HSetEXWithArgs. If the Redis operation fails, it returns an error.
-		- Parameters:
-			- ctx: The context to use for the operation. If nil, a background context is used.
-			- key: The key to set in the cache.
-			- ttl: The time-to-live for the cache entry, in seconds.
-			- value: The value to associate with the key.	
 
-		- Returns:
-			- An error if the operation fails; otherwise, nil.
+/*
+	 SetHashCache sets a key-value pair in the cache with a specified time-to-live (TTL) using Redis hash. It first sets the value to the local cache and then attempts to set it in Redis using HSetEXWithArgs. If the Redis operation fails, it returns an error.
+			- Parameters:
+				- ctx: The context to use for the operation. If nil, a background context is used.
+				- key: The key to set in the cache.
+				- ttl: The time-to-live for the cache entry, in seconds.
+				- value: The value to associate with the key.
+
+			- Returns:
+				- An error if the operation fails; otherwise, nil.
 */
 func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any) error {
 	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
 		cache.Default.Set(key, value, ttl)
 		return breaker.Group.Execute("Redis", func() (any, error) {
-			return nil, bootstrap.Redis_Client.HSetEXWithArgs(ctx, key, &goredis.HSetEXOptions{
-				ExpirationType: goredis.HSetEXExpirationEX,
-				ExpirationVal:  int64(ttl/ time.Second),
-			}, helper.StructToArgs(value)...).Err()
+			_, err := bootstrap.Redis_Client.TxPipelined(ctx, func(pipe goredis.Pipeliner) error {
+				pipe.HSet(ctx, key, value)
+				pipe.Expire(ctx, key, ttl)
+				return nil
+			})
+			return nil, err
 		})
 	})
 	return err
 }
+
 /*
 	 GetHashCache retrieves a value from the cache for a given key using Redis hash. It first checks the local cache for the value; if not found, it attempts to retrieve it from Redis using HGetAll. If the Redis operation fails, it returns an error.
 		- Parameters:
 			- ctx: The context to use for the operation. If nil, a background context is used.
 			- key: The key to retrieve from the cache.
-			- ttl: The time-to-live for the cache entry, in seconds.
-			- value: The value to associate with the key.
 
 		- Returns:
 			- value: The value associated with the key, if found.
+			- found: A boolean indicating whether the value was found.
 			- error: An error if the operation fails; otherwise, nil.
 */
-func GetHashCache(ctx context.Context, key string, ttl time.Duration, value any) (any, error) {
-	return runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
-		if value, found := cache.Default.Get(key); found {
-			return value, nil
+func GetHashCache[T any](ctx context.Context, key string) (T, bool, error) {
+	var zero T
+
+	value, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
+		// 1. Check L1 (Otter) cache
+		if val, found := cache.Default.Get(key); found {
+			return val, nil // Note: if MarkMissing stores nil, val will be nil
 		}
-		
-		value, err := breaker.Group.Execute("Redis", func() (any, error) {
-			val, err := bootstrap.Redis_Client.HGetAll(ctx, key).Result()
-			if errors.Is(err, goredis.Nil) {
-				cache.Default.MarkMissing(key,30*time.Minute)
-				return nil, nil
-			}
-			if err != nil {
+
+		// 2. Check L2 (Redis) via Circuit Breaker
+		return breaker.Group.Execute("Redis", func() (any, error) {
+			cmd := bootstrap.Redis_Client.HGetAll(ctx, key)
+			if err := cmd.Err(); err != nil {
 				return nil, err
 			}
-			return val, nil
+
+			// HGetAll returns an empty map (not goredis.Nil) when key does not exist
+			if len(cmd.Val()) == 0 {
+				cache.Default.MarkMissing(key, 30*time.Minute)
+				return nil, nil
+			}
+
+			var result T
+			if err := cmd.Scan(&result); err != nil {
+				return nil, err
+			}
+
+			// Optional: backfill L1 cache on Redis hit
+			// cache.Default.Set(key, result, defaultTTL)
+
+			return result, nil
 		})
-		if err != nil {
-			return nil, err
-		}
-		if value == nil {
-			return nil, nil
-		}
-		cache.Default.Set(key, value, ttl)
-		return value, nil
 	})
+	if err != nil {
+		return zero, false, err
+	}
+
+	// Cache miss (either from L1 MarkMissing or Redis empty hash)
+	if value == nil {
+		return zero, false, nil
+	}
+
+	typedVal, ok := value.(T)
+	if !ok {
+		return zero, false, fmt.Errorf("cache type mismatch for key %q: got %T, want %T", key, value, zero)
+	}
+
+	return typedVal, true, nil
 }
