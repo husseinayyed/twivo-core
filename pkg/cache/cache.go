@@ -62,6 +62,7 @@ func (m *Manager) DeleteMissing(key string) bool {
 	_, ok := m.missing.Invalidate(fingerprint(key))
 	return ok
 }
+
 // Delete removes a key from the item-key cache.
 func (m *Manager) Delete(key string) bool {
 	_, ok := m.items.Invalidate(key)
@@ -69,16 +70,15 @@ func (m *Manager) Delete(key string) bool {
 }
 
 // MarkMissing records that a key was not found.
-func (m *Manager) MarkMissing(key string,ttl time.Duration) bool {
+func (m *Manager) MarkMissing(key string, ttl time.Duration) bool {
 	if ttl <= 0 {
 		return false
 	}
-	if m.Exists(key) {
-		m.Delete(key)
-	}
+	m.Delete(key)
+
 	fp := fingerprint(key)
 	_, ok := m.missing.Set(fp, struct{}{})
-	m.missing.SetExpiresAfter(fp,ttl)
+	m.missing.SetExpiresAfter(fp, ttl)
 	return ok
 }
 
