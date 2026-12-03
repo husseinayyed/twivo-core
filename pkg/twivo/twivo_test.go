@@ -21,7 +21,7 @@ func TestSetHashCache(t *testing.T) {
 
 	SetHashCache(t.Context(), "testKey", 1*time.Minute, user)
 
-	value, found, err := GetHashCache[User](t.Context(), "testKey")
+	value, found, err := GetHashCache[User](t.Context(), "testKey", 1*time.Minute)
 	if err != nil {
 		t.Fatalf("GetHashCache failed: %v", err)
 	}
@@ -37,7 +37,7 @@ func TestSetHashCache(t *testing.T) {
 func TestMissingKey(t *testing.T) {
 	testutil.SetupRedis(t)
 
-	value, found, err := GetHashCache[User](t.Context(), "missingKey")
+	value, found, err := GetHashCache[User](t.Context(), "missingKey", 1*time.Minute)
 	if err != nil {
 		t.Fatalf("GetHashCache failed: %v", err)
 	}
@@ -52,7 +52,7 @@ func TestTypeMismatch(t *testing.T) {
 	testutil.SetupRedis(t)
 
 	SetHashCache(t.Context(), "testKey", 1*time.Minute, User{Name: "Alice", Age: 30})
-	_, found, err := GetHashCache[struct{ Name string }](t.Context(), "testKey")
+	_, found, err := GetHashCache[struct{ Name string }](t.Context(), "testKey", 1*time.Minute)
 	if err == nil {
 		t.Fatalf("Expected type mismatch error, got nil")
 	}
@@ -66,7 +66,7 @@ func TestExpiredKey(t *testing.T) {
 	SetHashCache(t.Context(), "testKey", 1*time.Second, User{Name: "Alice", Age: 30})
 	time.Sleep(2 * time.Second) // Wait for the key to expire
 	mr.FastForward(1 * time.Minute)
-	value, found, err := GetHashCache[User](t.Context(), "testKey")
+	value, found, err := GetHashCache[User](t.Context(), "testKey", 1*time.Minute)
 	if err != nil {
 		t.Fatalf("GetHashCache failed: %v", err)
 	}
@@ -83,10 +83,10 @@ func TestBackfillCache(t *testing.T) {
 	SetHashCache(t.Context(), "testKey", 1*time.Minute, User{Name: "Alice", Age: 30})
 
 	// Clear the L1 cache to simulate a cache miss
-	cache.Default.Delete("testkey")
+	cache.Default.Delete("testKey")
 
 	// Now retrieve the value again, which should backfill the L1 cache
-	value, found, err := GetHashCache[User](t.Context(), "testKey")
+	value, found, err := GetHashCache[User](t.Context(), "testKey", 1*time.Minute)
 	if err != nil {
 		t.Fatalf("GetHashCache failed: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestMarkMissing(t *testing.T) {
 	cache.Default.MarkMissing("missingKey", 30*time.Minute)
 
 	// Now attempt to retrieve it
-	value, found, err := GetHashCache[User](t.Context(), "missingKey")
+	value, found, err := GetHashCache[User](t.Context(), "missingKey", 1*time.Minute)
 	if err != nil {
 		t.Fatalf("GetHashCache failed: %v", err)
 	}
@@ -129,7 +129,7 @@ func TestMarkMissing(t *testing.T) {
 	SetHashCache(t.Context(), "missingKey", 1*time.Minute, User{Name: "Bob", Age: 25})
 
 	// Now attempt to retrieve it again
-	value, found, err = GetHashCache[User](t.Context(), "missingKey")
+	value, found, err = GetHashCache[User](t.Context(), "missingKey", 1*time.Minute)
 	if err != nil {
 		t.Fatalf("GetHashCache failed: %v", err)
 	}
