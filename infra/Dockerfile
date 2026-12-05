@@ -1,17 +1,15 @@
 # --- Builder Stage ---
 FROM golang:1.27.3-alpine AS builder
 WORKDIR /app
-COPY go.mod ./
-RUN go mod download
+ENV GOFLAGS=-mod=vendor
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /app/main .
+RUN CGO_ENABLED=0 GOOS=linux go build -mod=vendor -ldflags="-s -w" -o /app/main .
 
 # --- Development Stage ---
 FROM golang:1.27.3-alpine AS dev
 WORKDIR /app
 RUN apk --no-cache add git bash curl
-COPY go.mod ./
-RUN go mod download
+ENV GOFLAGS=-mod=vendor
 COPY . .
 RUN adduser -D -u 1001 appuser && chown -R appuser:appuser /app
 USER appuser

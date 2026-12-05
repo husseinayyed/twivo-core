@@ -7,20 +7,23 @@ COMPOSE_PROD := $(COMPOSE) -f infra/docker-compose.prod.yaml
 DOCKERFILE := infra/Dockerfile
 IMAGE := twivo-core
 
-.PHONY: help test dev prod down dev-down test-down dev-volumes-remove logs shell shell-test build build-dev build-test build-prod
+.PHONY: help test dev prod down dev-down test-down dev-volumes-remove logs shell shell-test build build-dev build-test build-prod vendor
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "%-12s %s\n", $$1, $$2}'
 
-test: ## Run Go tests in Docker with ephemeral MongoDB and Redis
-	$(COMPOSE_TEST) run --build --rm twivo-core go test ./...
+vendor: ## Download Go dependencies into vendor/
+	go mod vendor
 
-dev: ## Start the development app, MongoDB, and Redis
+test: vendor ## Run Go tests in Docker with ephemeral MongoDB and Redis
+	$(COMPOSE_TEST) run --build --rm twivo-core go test -mod=vendor ./...
+
+dev: vendor ## Start the development app, MongoDB, and Redis
 	$(COMPOSE_DEV) up -d --build mongodb redis twivo-core
 
 dev-up: ## Start the development app, MongoDB, and Redis without rebuilding
 	$(COMPOSE_DEV) up -d mongodb redis twivo-core
-prod: ## Start the production app, MongoDB, and Redis
+prod: vendor ## Start the production app, MongoDB, and Redis
 	$(COMPOSE_PROD) up -d --build mongodb redis twivo-core
 
 down: dev-down ## Stop development app and database containers
@@ -51,11 +54,11 @@ shell-test: ## Open a Bash shell in a one-off test app container
 
 build: build-prod ## Build the production image
 
-build-dev: ## Build the development image
+build-dev: vendor ## Build the development image
 	sudo docker build --file $(DOCKERFILE) --target dev --tag $(IMAGE):dev .
 
-build-test: ## Build the test (development) image
+build-test: vendor ## Build the test (development) image
 	sudo docker build --file $(DOCKERFILE) --target dev --tag $(IMAGE):test .
 
-build-prod: ## Build the production image
+build-prod: vendor ## Build the production image
 	sudo docker build --file $(DOCKERFILE) --target prod --tag $(IMAGE):prod .

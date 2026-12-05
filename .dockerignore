@@ -10,7 +10,6 @@
 bin/
 dist/
 tmp/
-vendor/
 *.test
 *.out
 coverage*.*
