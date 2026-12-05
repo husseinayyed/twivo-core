@@ -10,7 +10,7 @@ import (
 func main() {
 	bootstrap.MustRun()
 	ctx := context.Background()
-	err := twivo.SetCache(ctx, "test", "value", 60)
+	err := twivo.SetCache(ctx, "test", "value", 60*time.Second)
 	if err != nil {
 		panic(err)
 	}
