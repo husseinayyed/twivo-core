@@ -55,12 +55,16 @@ func runWithContext(ctx context.Context, timeout time.Duration, operation func(c
 */
 func SetCache(ctx context.Context, key string, value any, ttl time.Duration) error {
 	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
-		cache.Default.Set(key, value, ttl)
 		return breaker.Group.Execute("Redis", func() (any, error) {
 			return nil, bootstrap.Redis_Client.Set(ctx, key, value, ttl).Err()
 		})
 	})
-	return err
+	if err != nil {
+        return err
+    }
+
+    cache.Default.Set(key, value, ttl)
+    return nil
 }
 
 /*
@@ -118,7 +122,6 @@ func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 */
 func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any) error {
 	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
-		cache.Default.Set(key, value, ttl)
 		return breaker.Group.Execute("Redis", func() (any, error) {
 			_, err := bootstrap.Redis_Client.TxPipelined(ctx, func(pipe goredis.Pipeliner) error {
 				pipe.HSet(ctx, key, value)
@@ -128,7 +131,12 @@ func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any)
 			return nil, err
 		})
 	})
-	return err
+	if err != nil {
+        return err
+    }
+
+    cache.Default.Set(key, value, ttl)
+    return nil
 }
 
 /*
