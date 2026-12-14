@@ -33,21 +33,22 @@ func TestSetHashCache(t *testing.T) {
 		t.Errorf("Unexpected value from GetHashCache: got %v", value)
 	}
 
-    failureKey := "test:redis-failure"
+	failureKey := "test:redis-failure"
 
-    // Force every Redis command to fail.
-    mr.SetError("simulated Redis failure")
+	// Force every Redis command to fail.
+	mr.SetError("simulated Redis failure")
 
-    err2 := SetHashCache(t.Context(), failureKey, 1*time.Minute, user)
+	err2 := SetHashCache(t.Context(), failureKey, 1*time.Minute, user)
 
-    if err2 == nil {
-        t.Fatal("expected Redis error, got nil")
-    }
+	if err2 == nil {
+		t.Fatal("expected Redis error, got nil")
+	}
 
-    // Verify L1 does NOT contain the value.
-    if _, ok := cache.Default.Get(failureKey); ok {
-        t.Fatal("L1 was updated despite Redis failure")
-    }
+	// Verify L1 does NOT contain the value.
+	if _, ok := cache.Default.Get(failureKey); ok {
+		t.Fatal("L1 was updated despite Redis failure")
+	}
+	mr.SetError("")
 }
 
 func TestMissingKey(t *testing.T) {
@@ -64,19 +65,18 @@ func TestMissingKey(t *testing.T) {
 		t.Errorf("Expected zero value for missing key, got %v", value)
 	}
 	SetCache(t.Context(), "missingKey", User{Name: "Bob", Age: 25}, 1*time.Minute)
-	
+
 	cache.Default.MarkMissing("missingKey", 30*time.Minute)
 	value, found, err = GetHashCache[User](t.Context(), "missingKey", 1*time.Minute)
 
 	if err != nil {
 		t.Fatalf("GetHashCache failed: %v", err)
 	}
-	
+
 	if found {
 		t.Errorf("Expected value not to be found after marking it missing")
 	}
 
-	
 }
 func TestTypeMismatch(t *testing.T) {
 	testutil.SetupRedis(t)
@@ -111,7 +111,7 @@ func TestExpiredKey(t *testing.T) {
 func TestBackfillCache(t *testing.T) {
 	mr := testutil.SetupRedis(t)
 	SetHashCache(t.Context(), "testKey", 1*time.Minute, User{Name: "Alice", Age: 30})
-	
+
 	// Clear the L1 cache to simulate a cache miss
 	cache.Default.Delete("testKey")
 
@@ -139,19 +139,19 @@ func TestBackfillCache(t *testing.T) {
 	// Force every Redis command to fail.
 	failureKey := "test:redis-failure"
 	mr.SetError("simulated Redis failure")
-	
+
 	err2 := SetCache(t.Context(), failureKey, "hello", 1*time.Minute)
-	
+
 	if err2 == nil {
 		t.Fatal("expected Redis error, got nil")
 	}
-	
+
 	// Verify L1 does NOT contain the value.
 	if _, ok := cache.Default.Get(failureKey); ok {
 		t.Fatal("L1 was updated despite Redis failure")
 	}
-	
-	
+	mr.SetError("")
+
 }
 
 func TestMarkMissing(t *testing.T) {
