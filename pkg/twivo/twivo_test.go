@@ -37,7 +37,9 @@ func TestSetHashCache(t *testing.T) {
 
 	// Force every Redis command to fail.
 	mr.SetError("simulated Redis failure")
-
+	t.Cleanup(func() {
+		mr.SetError("")
+	})
 	err2 := SetHashCache(t.Context(), failureKey, 1*time.Minute, user)
 
 	if err2 == nil {
@@ -48,7 +50,6 @@ func TestSetHashCache(t *testing.T) {
 	if _, ok := cache.Default.Get(failureKey); ok {
 		t.Fatal("L1 was updated despite Redis failure")
 	}
-	mr.SetError("")
 }
 
 func TestMissingKey(t *testing.T) {
@@ -139,7 +140,9 @@ func TestBackfillCache(t *testing.T) {
 	// Force every Redis command to fail.
 	failureKey := "test:redis-failure"
 	mr.SetError("simulated Redis failure")
-
+	t.Cleanup(func() {
+		mr.SetError("")
+	})
 	err2 := SetCache(t.Context(), failureKey, "hello", 1*time.Minute)
 
 	if err2 == nil {
@@ -150,8 +153,6 @@ func TestBackfillCache(t *testing.T) {
 	if _, ok := cache.Default.Get(failureKey); ok {
 		t.Fatal("L1 was updated despite Redis failure")
 	}
-	mr.SetError("")
-
 }
 
 func TestMarkMissing(t *testing.T) {
