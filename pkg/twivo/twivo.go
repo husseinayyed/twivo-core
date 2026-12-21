@@ -13,7 +13,12 @@ import (
 )
 
 const cacheOperationTimeout = 3 * time.Second
-
+func validateTTL(ttl time.Duration) error {
+	if ttl < 0 {
+		return errors.New("TTL cannot be negative")
+	}
+	return nil
+}
 /*
 	 runWithContext executes the provided operation function with a context that has a specified timeout. If the context is nil, a background context is used. The function returns the result of the operation and any error encountered during its execution.
 		- Parameters:
@@ -54,6 +59,9 @@ func runWithContext(ctx context.Context, timeout time.Duration, operation func(c
 			- An error if the operation fails; otherwise, nil.
 */
 func SetCache(ctx context.Context, key string, value any, ttl time.Duration) error {
+	if err := validateTTL(ttl); err != nil {
+		return err
+	}
 	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
 		return breaker.Group.Execute("Redis", func() (any, error) {
 			return nil, bootstrap.Redis_Client.Set(ctx, key, value, ttl).Err()
@@ -78,6 +86,9 @@ func SetCache(ctx context.Context, key string, value any, ttl time.Duration) err
 			- error: An error if the operation fails; otherwise, nil.
 */
 func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
+	if err := validateTTL(ttl); err != nil {
+		return nil, err
+	}
 	return runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
 		if cache.Default.IsMissing(key) {
 			return nil, nil // Key is marked as missing in L1 cache
@@ -121,11 +132,16 @@ func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 				- An error if the operation fails; otherwise, nil.
 */
 func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any) error {
+	if err := validateTTL(ttl); err != nil {
+		return err
+	}
 	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
 		return breaker.Group.Execute("Redis", func() (any, error) {
 			_, err := bootstrap.Redis_Client.TxPipelined(ctx, func(pipe goredis.Pipeliner) error {
 				pipe.HSet(ctx, key, value)
-				pipe.Expire(ctx, key, ttl)
+				if ttl > 0 {
+					pipe.Expire(ctx, key, ttl)
+				}
 				return nil
 			})
 			return nil, err
@@ -153,7 +169,9 @@ func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any)
 */
 func GetHashCache[T any](ctx context.Context, key string, ttl time.Duration) (T, bool, error) {
 	var zero T
-
+	if err := validateTTL(ttl); err != nil {
+		return zero, false, err
+	}
 	value, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
 		// 1. Check L1 (Otter) cache
 		if cache.Default.IsMissing(key) {
