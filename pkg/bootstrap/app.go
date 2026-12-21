@@ -14,8 +14,8 @@ import (
 	mongodb "go.mongodb.org/mongo-driver/v2/mongo"
 )
 var (
-	Mongo_Client *mongodb.Client
-	Redis_Client *goredis.Client
+	MongoClient *mongodb.Client
+	RedisClient *goredis.Client
 )
 func getEnv() (string, string, string, string, error) {
 	mongoURL := os.Getenv("MONGO_URL")
@@ -45,15 +45,15 @@ func Run() error {
 	}
 
 	// Initialize MongoDB connection
-	Mongo_Client, err = mongo.Connect(MONGO_URL, MONGO_USER, MONGO_PASSWORD)
+	MongoClient, err = mongo.Connect(MONGO_URL, MONGO_USER, MONGO_PASSWORD)
 	if err != nil {
 		log.Error().Err(err).Msg("failed to initialize MongoDB")
 		return fmt.Errorf("initialize MongoDB: %w", err)
 	}
 	// Initialize Redis connection
-	Redis_Client, err = redis.Connect(REDIS_URL)
+	RedisClient, err = redis.Connect(REDIS_URL)
 	if err != nil {
-		Mongo_Client.Disconnect(context.Background())
+		MongoClient.Disconnect(context.Background())
 
 		log.Error().Err(err).Msg("failed to initialize Redis")
 		return fmt.Errorf("initialize Redis: %w", err)

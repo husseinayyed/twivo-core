@@ -64,7 +64,7 @@ func SetCache(ctx context.Context, key string, value any, ttl time.Duration) err
 	}
 	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
 		return breaker.Group.Execute("Redis", func() (any, error) {
-			return nil, bootstrap.Redis_Client.Set(ctx, key, value, ttl).Err()
+			return nil, bootstrap.RedisClient.Set(ctx, key, value, ttl).Err()
 		})
 	})
 	if err != nil {
@@ -99,7 +99,7 @@ func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 		}
 
 		value, err := breaker.Group.Execute("Redis", func() (any, error) {
-			val, err := bootstrap.Redis_Client.Get(ctx, key).Result()
+			val, err := bootstrap.RedisClient.Get(ctx, key).Result()
 			if errors.Is(err, goredis.Nil) {
 				cache.Default.MarkMissing(key, 30*time.Minute)
 				return nil, nil
@@ -137,7 +137,7 @@ func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any)
 	}
 	_, err := runWithContext(ctx, cacheOperationTimeout, func(ctx context.Context) (any, error) {
 		return breaker.Group.Execute("Redis", func() (any, error) {
-			_, err := bootstrap.Redis_Client.TxPipelined(ctx, func(pipe goredis.Pipeliner) error {
+			_, err := bootstrap.RedisClient.TxPipelined(ctx, func(pipe goredis.Pipeliner) error {
 				pipe.HSet(ctx, key, value)
 				if ttl > 0 {
 					pipe.Expire(ctx, key, ttl)
@@ -184,7 +184,7 @@ func GetHashCache[T any](ctx context.Context, key string, ttl time.Duration) (T,
 
 		// 2. Check L2 (Redis) via Circuit Breaker
 		return breaker.Group.Execute("Redis", func() (any, error) {
-			cmd := bootstrap.Redis_Client.HGetAll(ctx, key)
+			cmd := bootstrap.RedisClient.HGetAll(ctx, key)
 			if err := cmd.Err(); err != nil {
 				return nil, err
 			}

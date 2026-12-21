@@ -66,8 +66,8 @@ if err := bootstrap.Run(); err != nil {
     log.Fatal().Err(err)
 }
 
-mongoClient := bootstrap.Mongo_Client
-redisClient := bootstrap.Redis_Client
+mongoClient := bootstrap.MongoClient
+redisClient := bootstrap.RedisClient
 ```
 
 `Run` returns startup errors so callers can choose how to handle them. `MustRun` provides fail-fast startup for applications that should stop immediately when infrastructure initialization fails.

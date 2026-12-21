@@ -25,7 +25,7 @@ func SetupRedis(t testing.TB) *miniredis.Miniredis {
 			t.Fatalf("start Redis test server: %v", err)
 		}
 
-		bootstrap.Redis_Client = redis.NewClient(&redis.Options{
+		bootstrap.RedisClient = redis.NewClient(&redis.Options{
 			Addr: testRedis.Addr(),
 		})
 	})
