@@ -2,11 +2,14 @@ package cache
 
 import (
 	"crypto/sha256"
+	"errors"
 	"time"
 
 	otter "github.com/maypok86/otter/v2"
 	"github.com/maypok86/otter/v2/stats"
 )
+
+const noExpiry = time.Duration(1<<63 - 1)
 
 // Manager stores values and tracks keys known to be missing.
 type Manager struct {
@@ -83,16 +86,19 @@ func (m *Manager) MarkMissing(key string, ttl time.Duration) bool {
 }
 
 // Set stores a value for the supplied TTL and clears any missing-key marker.
-func (m *Manager) Set(key string, value any, ttl time.Duration) {
+func (m *Manager) Set(key string, value any, ttl time.Duration) error {
+	if ttl < 0 {
+		return errors.New("TTL cannot be negative")
+	}
 	if m.IsMissing(key) {
 		m.DeleteMissing(key)
 	}
-	if ttl <= 0 {
-		m.items.Invalidate(key)
-		return
-	}
 	m.items.Set(key, value)
+	if ttl == 0 {
+		ttl = noExpiry
+	}
 	m.items.SetExpiresAfter(key, ttl)
+	return nil
 }
 
 // Get returns a cached value and whether it is present.

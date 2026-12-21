@@ -71,7 +71,9 @@ func SetCache(ctx context.Context, key string, value any, ttl time.Duration) err
         return err
     }
 
-    cache.Default.Set(key, value, ttl)
+    if err := cache.Default.Set(key, value, ttl); err != nil {
+        return err
+    }
     return nil
 }
 
@@ -115,7 +117,9 @@ func GetCache(ctx context.Context, key string, ttl time.Duration) (any, error) {
 		if value == nil {
 			return nil, nil
 		}
-		cache.Default.Set(key, value, ttl)
+		if err := cache.Default.Set(key, value, ttl); err != nil {
+			return nil, err
+		}
 		return value, nil
 	})
 }
@@ -151,7 +155,9 @@ func SetHashCache(ctx context.Context, key string, ttl time.Duration, value any)
         return err
     }
 
-    cache.Default.Set(key, value, ttl)
+    if err := cache.Default.Set(key, value, ttl); err != nil {
+        return err
+    }
     return nil
 }
 
@@ -201,7 +207,9 @@ func GetHashCache[T any](ctx context.Context, key string, ttl time.Duration) (T,
 			}
 
 			// backfill L1 cache on Redis hit
-			cache.Default.Set(key, result, ttl)
+			if err := cache.Default.Set(key, result, ttl); err != nil {
+				return nil, err
+			}
 
 			return result, nil
 		})
