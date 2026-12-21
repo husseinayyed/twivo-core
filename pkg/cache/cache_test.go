@@ -11,7 +11,7 @@ func TestMissing(t *testing.T) {
 	if cache.IsMissing("no") {
 		t.Error("new cache should not contain a missing-key marker")
 	}
-	if !cache.MarkMissing("no",time.Hour) {
+	if !cache.MarkMissing("no", time.Hour) {
 		t.Error("MarkMissing should record a new missing key")
 	}
 	if !cache.IsMissing("no") {
@@ -49,7 +49,7 @@ func TestSetGet(t *testing.T) {
 func TestSetDeleteMissingMarker(t *testing.T) {
 	cache := NewManager()
 
-	cache.MarkMissing("name",time.Hour)
+	cache.MarkMissing("name", time.Hour)
 	if value, ok := cache.Get("name"); ok || value != nil {
 		t.Fatalf("Get(name) while marked missing = (%#v, %v), want (nil, false)", value, ok)
 	}
@@ -79,13 +79,29 @@ func TestExpiration(t *testing.T) {
 	}
 }
 
-func TestNonPositiveTTL(t *testing.T) {
+func TestZeroTTLDoesNotExpire(t *testing.T) {
 	cache := NewManager()
-	cache.Set("zero", "value", 0)
-	cache.Set("negative", "value", -time.Second)
+	if err := cache.Set("zero", "value", 0); err != nil {
+		t.Fatalf("Set(zero) returned error: %v", err)
+	}
 
-	if value, ok := cache.Get("zero"); ok || value != nil {
-		t.Errorf("Get(zero) = (%#v, %v), want (nil, false)", value, ok)
+	if value, ok := cache.Get("zero"); !ok || value != "value" {
+		t.Fatalf("Get(zero) = (%#v, %v), want (%q, true)", value, ok, "value")
+	}
+	entry, ok := cache.items.GetEntry("zero")
+	if !ok {
+		t.Fatal("zero-TTL entry is missing")
+	}
+	if entry.ExpiresAfter() <= 200*365*24*time.Hour {
+		t.Errorf("zero-TTL expiry = %v, want no expiry", entry.ExpiresAfter())
+	}
+}
+
+func TestNegativeTTLReturnsError(t *testing.T) {
+	cache := NewManager()
+
+	if err := cache.Set("negative", "value", -time.Second); err == nil {
+		t.Fatal("Set(negative) returned no error")
 	}
 	if value, ok := cache.Get("negative"); ok || value != nil {
 		t.Errorf("Get(negative) = (%#v, %v), want (nil, false)", value, ok)
@@ -97,7 +113,7 @@ func TestManagersAreIsolated(t *testing.T) {
 	second := NewManager()
 
 	first.Set("name", "first", time.Hour)
-	first.MarkMissing("missing",time.Hour)
+	first.MarkMissing("missing", time.Hour)
 
 	if value, ok := second.Get("name"); ok || value != nil {
 		t.Errorf("second manager inherited value: (%#v, %v)", value, ok)
